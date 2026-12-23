@@ -25,7 +25,7 @@ async function ensureBucketExists(
   throw error;
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   const supabaseAdmin = getSupabaseAdmin();
 
   if (!supabaseAdmin) {
@@ -35,7 +35,28 @@ export async function POST() {
     );
   }
 
+  const authorization = request.headers.get("authorization");
+  const accessToken = authorization?.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length).trim()
+    : "";
+
+  if (!accessToken) {
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
+  }
+
   try {
+    const { data: authData, error: authError } =
+      await supabaseAdmin.auth.getUser(accessToken);
+    if (authError || !authData.user) {
+      return NextResponse.json(
+        { error: "Invalid or expired session" },
+        { status: 401 },
+      );
+    }
+
     await ensureBucketExists(supabaseAdmin, "avatars");
     await ensureBucketExists(supabaseAdmin, "portfolio-media");
 

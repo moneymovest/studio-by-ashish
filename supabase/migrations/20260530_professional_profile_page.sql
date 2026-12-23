@@ -78,6 +78,12 @@ create policy "professionals_update_owner"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+drop policy if exists "profiles_insert_owner" on public.profiles;
+create policy "profiles_insert_owner"
+  on public.profiles
+  for insert
+  with check (auth.uid() = id);
+
 drop policy if exists "services_select_public" on public.services;
 create policy "services_select_public"
   on public.services
@@ -93,7 +99,7 @@ create policy "services_write_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   )
   with check (
@@ -101,7 +107,7 @@ create policy "services_write_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   );
 
@@ -120,7 +126,7 @@ create policy "portfolio_write_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   )
   with check (
@@ -128,7 +134,7 @@ create policy "portfolio_write_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   );
 
@@ -154,7 +160,7 @@ create policy "bookings_select_owner_or_client"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   );
 
@@ -173,7 +179,7 @@ create policy "bookings_update_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   )
   with check (
@@ -181,7 +187,7 @@ create policy "bookings_update_owner"
       select 1
       from public.professionals p
       where p.id = professional_id
-        and p.id = auth.uid()
+        and p.user_id = auth.uid()
     )
   );
 
@@ -280,15 +286,30 @@ create policy "avatars_write_owner"
   for insert
   with check (
     bucket_id = 'avatars'
-    and auth.uid() is not null
+    and split_part(name, '/', 2) = auth.uid()::text
   );
 
 drop policy if exists "avatars_update_owner" on storage.objects;
 create policy "avatars_update_owner"
   on storage.objects
   for update
-  using (bucket_id = 'avatars' and auth.uid() is not null)
-  with check (bucket_id = 'avatars' and auth.uid() is not null);
+  using (
+    bucket_id = 'avatars'
+    and split_part(name, '/', 2) = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and split_part(name, '/', 2) = auth.uid()::text
+  );
+
+drop policy if exists "avatars_delete_owner" on storage.objects;
+create policy "avatars_delete_owner"
+  on storage.objects
+  for delete
+  using (
+    bucket_id = 'avatars'
+    and split_part(name, '/', 2) = auth.uid()::text
+  );
 
 drop policy if exists "portfolio_read_public" on storage.objects;
 create policy "portfolio_read_public"
@@ -302,12 +323,27 @@ create policy "portfolio_write_owner"
   for insert
   with check (
     bucket_id = 'portfolio-media'
-    and auth.uid() is not null
+    and split_part(name, '/', 2) = auth.uid()::text
   );
 
 drop policy if exists "portfolio_update_owner" on storage.objects;
 create policy "portfolio_update_owner"
   on storage.objects
   for update
-  using (bucket_id = 'portfolio-media' and auth.uid() is not null)
-  with check (bucket_id = 'portfolio-media' and auth.uid() is not null);
+  using (
+    bucket_id = 'portfolio-media'
+    and split_part(name, '/', 2) = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'portfolio-media'
+    and split_part(name, '/', 2) = auth.uid()::text
+  );
+
+drop policy if exists "portfolio_delete_owner" on storage.objects;
+create policy "portfolio_delete_owner"
+  on storage.objects
+  for delete
+  using (
+    bucket_id = 'portfolio-media'
+    and split_part(name, '/', 2) = auth.uid()::text
+  );

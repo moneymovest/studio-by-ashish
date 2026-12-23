@@ -147,9 +147,12 @@ function mediaTypeFromFile(file: File): "image" | "video" | null {
   return null;
 }
 
-async function ensureStorageBuckets() {
+async function ensureStorageBuckets(accessToken: string) {
   const response = await fetch("/api/storage/bootstrap", {
     method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
   });
 
   if (!response.ok) {
@@ -255,7 +258,6 @@ export default function ProfessionalProfilePage() {
   );
   const professionalView = isOwner && viewMode === "professional";
   const canEdit = professionalView;
-  const activeProfileId = profile?.id || targetUserId || authUser?.id || null;
   const imageCount = useMemo(
     () => media.filter((item) => item.type === "image").length,
     [media],
@@ -282,7 +284,6 @@ export default function ProfessionalProfilePage() {
   const isUploadingMedia = busy === "media";
   const isSavingService = busy === "service";
   const isSavingReview = busy === "review";
-  const isSavingBooking = busy === "booking";
 
   useEffect(() => {
     let mounted = true;
@@ -678,7 +679,8 @@ export default function ProfessionalProfilePage() {
     setError(null);
 
     try {
-      await ensureStorageBuckets();
+      const { data: sessionData } = await supabase.auth.getSession();
+      await ensureStorageBuckets(sessionData.session?.access_token ?? "");
       const row = await ensureProfessionalRow();
       const professionalId = row?.id || profile?.id || authUser.id;
       const extension = file.name.split(".").pop() || "jpg";
@@ -726,7 +728,8 @@ export default function ProfessionalProfilePage() {
     setError(null);
 
     try {
-      await ensureStorageBuckets();
+      const { data: sessionData } = await supabase.auth.getSession();
+      await ensureStorageBuckets(sessionData.session?.access_token ?? "");
       const row = await ensureProfessionalRow();
       const professionalId = row?.id || profile?.id || authUser.id;
       let currentImageCount = media.filter(
@@ -1035,19 +1038,6 @@ export default function ProfessionalProfilePage() {
   function selectServiceForEdit(service: ServiceRow) {
     setEditingServiceId(service.id);
     setServiceDraft({ name: service.name, price: String(service.price ?? 0) });
-  }
-
-  function renderStars(rating: number) {
-    return (
-      <div className="flex items-center gap-1 text-[#6c63ff]">
-        {Array.from({ length: 5 }, (_, index) => (
-          <Star
-            key={index}
-            className={`h-4 w-4 ${index < Math.round(rating) ? "fill-current" : "text-white/20"}`}
-          />
-        ))}
-      </div>
-    );
   }
 
   if (loading) {

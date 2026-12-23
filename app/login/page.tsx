@@ -58,7 +58,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
     }
 
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
@@ -73,6 +73,30 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
         }
         setLoading(false);
         return;
+      }
+
+      const accessToken = data.session?.access_token;
+      const metadata = data.user?.user_metadata as
+        | {
+            full_name?: string;
+            account_type?: "customer" | "professional";
+            service_categories?: string[];
+          }
+        | undefined;
+
+      if (accessToken) {
+        await fetch("/api/profiles", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            fullName: metadata?.full_name,
+            accountType: metadata?.account_type,
+            serviceCategories: metadata?.service_categories,
+          }),
+        }).catch(() => undefined);
       }
 
       router.replace("/profile");

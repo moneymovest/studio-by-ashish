@@ -14,7 +14,6 @@ export function getSupabaseClient(): SupabaseClient | null {
     cachedClient = createClient(url, key);
     return cachedClient;
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error("Failed to create Supabase client", err);
     return null;
   }

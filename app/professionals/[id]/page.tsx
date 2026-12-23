@@ -52,10 +52,15 @@ export default function ProfessionalPage() {
 
       if (pro) {
         const userId = String(pro["user_id"] ?? id);
+        const categories = Array.isArray(pro["roles"])
+          ? (pro["roles"] as string[])
+          : Array.isArray(pro["categories"])
+            ? (pro["categories"] as string[])
+            : [];
         setProfessional({
           id: String(pro["id"] ?? id),
           user_id: userId,
-          categories: (pro["categories"] as string[]) || [],
+          categories,
           bio: (pro["bio"] as string) || undefined,
           hourly_rate: (pro["hourly_rate"] as number) || undefined,
           travel_rate_per_km:

@@ -51,7 +51,6 @@ export function useAuthUser() {
       } catch (err) {
         // Ensure we don't leave the UI stuck if the auth call fails.
         // Log for diagnostics and clear any partial state.
-        // eslint-disable-next-line no-console
         console.error("supabase.getSession error", err);
         const message = err instanceof Error ? err.message : String(err ?? "");
         if (message.toLowerCase().includes("invalid compact jws")) {

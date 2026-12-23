@@ -54,46 +54,35 @@ export function ProfessionalsBrowser({
         return;
       }
 
-      const profileList = Array.isArray(profiles)
-        ? (profiles as Array<Record<string, unknown>>)
-        : [];
-
       const prosList = Array.isArray(pros)
         ? (pros as Array<Record<string, unknown>>)
         : [];
 
       const profileMap: Record<string, Record<string, unknown>> = {};
-      for (const profile of profileList) {
-        const profileId = String(profile["id"] ?? "");
-        if (profileId) {
-          profileMap[profileId] = profile;
-        }
-      }
-
       const mergedById = new Map<string, Professional>();
 
-      for (const profile of profileList) {
-        const profileId = String(profile["id"] ?? "");
-        if (!profileId) continue;
-
-        mergedById.set(profileId, {
-          id: profileId,
-          user_id: profileId,
-          categories: [],
-          full_name: (profile["full_name"] as string) || undefined,
-          avatar_url: (profile["avatar_url"] as string) || undefined,
-        });
+      if (Array.isArray(profiles)) {
+        for (const profile of profiles as Array<Record<string, unknown>>) {
+          const profileId = String(profile["id"] ?? "");
+          if (profileId) profileMap[profileId] = profile;
+        }
       }
 
       for (const professional of prosList) {
         const professionalId = String(professional["id"] ?? "");
         const userId = String(professional["user_id"] ?? professionalId);
-        const existing =
-          mergedById.get(userId) || mergedById.get(professionalId);
+        if (!professionalId && !userId) continue;
+
+        const existing = mergedById.get(userId);
+        const roles = Array.isArray(professional["roles"])
+          ? (professional["roles"] as string[])
+          : Array.isArray(professional["categories"])
+            ? (professional["categories"] as string[])
+            : [];
         mergedById.set(userId || professionalId, {
           id: professionalId || userId,
           user_id: userId,
-          categories: (professional["categories"] as string[]) || [],
+          categories: roles,
           bio: (professional["bio"] as string) || existing?.bio,
           hourly_rate:
             (professional["hourly_rate"] as number) ?? existing?.hourly_rate,

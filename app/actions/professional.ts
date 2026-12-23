@@ -129,6 +129,11 @@ export async function getProfessionals(
   return prosList.map((p) => {
     const uid = String(p["user_id"] ?? "");
     const pr = mergedProfileMap[uid] || profileMap[uid] || {};
+    const categories = Array.isArray(p["roles"])
+      ? (p["roles"] as string[])
+      : Array.isArray(p["categories"])
+        ? (p["categories"] as string[])
+        : [];
     const mergedFullName =
       (pr["full_name"] as string | undefined) ||
       (p["full_name"] as string | undefined) ||
@@ -141,7 +146,7 @@ export async function getProfessionals(
     return {
       id: String(p["id"] ?? ""),
       user_id: uid,
-      categories: (p["categories"] as string[]) || [],
+      categories,
       bio: (p["bio"] as string) || undefined,
       hourly_rate: (p["hourly_rate"] as number) || undefined,
       travel_rate_per_km: (p["travel_rate_per_km"] as number) || undefined,
@@ -196,7 +201,11 @@ export async function getProfessionalById(
     return {
       id: String(pro["id"] ?? ""),
       user_id: uid,
-      categories: (pro["categories"] as string[]) || [],
+      categories: Array.isArray(pro["roles"])
+        ? (pro["roles"] as string[])
+        : Array.isArray(pro["categories"])
+          ? (pro["categories"] as string[])
+          : [],
       bio: (pro["bio"] as string) || undefined,
       hourly_rate: (pro["hourly_rate"] as number) || undefined,
       travel_rate_per_km: (pro["travel_rate_per_km"] as number) || undefined,

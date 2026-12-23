@@ -135,14 +135,17 @@ function SignupForm() {
       }
 
       const userId = data?.user?.id;
-      if (userId) {
+      const accessToken = data.session?.access_token;
+      if (userId && accessToken) {
         const profileResponse = await fetch("/api/profiles", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            ...(accessToken
+              ? { Authorization: `Bearer ${accessToken}` }
+              : {}),
           },
           body: JSON.stringify({
-            userId,
             fullName: name,
             accountType,
             serviceCategories,
