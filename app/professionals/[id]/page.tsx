@@ -62,10 +62,13 @@ export default function ProfessionalPage() {
           user_id: userId,
           categories,
           bio: (pro["bio"] as string) || undefined,
-          hourly_rate: (pro["hourly_rate"] as number) || undefined,
-          travel_rate_per_km:
-            (pro["travel_rate_per_km"] as number) || undefined,
-          service_radius_km: (pro["service_radius_km"] as number) || undefined,
+          booking_rate:
+            (pro["booking_rate"] as number) || undefined,
+          booking_rate_label:
+            (pro["booking_rate_label"] as string) || "per day",
+          location: (pro["location"] as string) || undefined,
+          handle: (pro["handle"] as string) || undefined,
+          jobs_done: (pro["jobs_done"] as number) || 0,
           rating: (pro["rating"] as number) || undefined,
           total_reviews: (pro["total_reviews"] as number) || undefined,
           full_name:
@@ -141,8 +144,8 @@ export default function ProfessionalPage() {
       eyebrow="Professional"
       title={professional.full_name ?? "Professional profile"}
       description={professional.bio ?? ""}
-      primaryLabel="Message"
-      primaryHref="#"
+      primaryLabel="View profile"
+      primaryHref={`/profile?profileId=${professional.id}`}
       secondaryLabel="Back"
       secondaryHref="/professionals"
     >
@@ -171,11 +174,8 @@ export default function ProfessionalPage() {
                     {category}
                   </span>
                 ))}
-              {professional.hourly_rate != null && (
-                <span>{`From $${professional.hourly_rate}/hr`}</span>
-              )}
-              {professional.service_radius_km != null && (
-                <span>{`${professional.service_radius_km} km radius`}</span>
+              {professional.booking_rate != null && (
+                <span>{`From ₹${professional.booking_rate}/${professional.booking_rate_label ?? "per day"}`}</span>
               )}
             </div>
           </div>

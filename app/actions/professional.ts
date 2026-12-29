@@ -5,9 +5,11 @@ export type Professional = {
   user_id: string;
   categories?: string[];
   bio?: string;
-  hourly_rate?: number;
-  travel_rate_per_km?: number;
-  service_radius_km?: number;
+  booking_rate?: number;
+  booking_rate_label?: string;
+  location?: string;
+  handle?: string;
+  jobs_done?: number;
   rating?: number;
   total_reviews?: number;
   // profile fields merged in
@@ -66,42 +68,6 @@ export async function getProfessionals(
     }
   }
 
-  const knownUserIds = new Set(userIds);
-  const authUsersResult = await supabaseAdmin.auth.admin.listUsers();
-  const authUsers = authUsersResult.data?.users ?? [];
-
-  for (const user of authUsers) {
-    const userId = user.id;
-    const metadata = user.user_metadata as Record<string, unknown> | undefined;
-    const accountType = metadata?.account_type;
-
-    if (accountType !== "professional" || knownUserIds.has(userId)) {
-      continue;
-    }
-
-    prosList.push({
-      id: userId,
-      user_id: userId,
-      categories: Array.isArray(metadata?.service_categories)
-        ? (metadata?.service_categories as string[])
-        : [],
-      bio: undefined,
-      hourly_rate: undefined,
-      travel_rate_per_km: undefined,
-      service_radius_km: undefined,
-      rating: undefined,
-      total_reviews: undefined,
-      full_name:
-        (profileMap[userId]?.["full_name"] as string | undefined) ||
-        (metadata?.full_name as string | undefined) ||
-        undefined,
-      avatar_url:
-        (profileMap[userId]?.["avatar_url"] as string | undefined) ||
-        (metadata?.avatar_url as string | undefined) ||
-        undefined,
-    });
-  }
-
   const allUserIds = Array.from(
     new Set(
       prosList
@@ -148,9 +114,13 @@ export async function getProfessionals(
       user_id: uid,
       categories,
       bio: (p["bio"] as string) || undefined,
-      hourly_rate: (p["hourly_rate"] as number) || undefined,
-      travel_rate_per_km: (p["travel_rate_per_km"] as number) || undefined,
-      service_radius_km: (p["service_radius_km"] as number) || undefined,
+      booking_rate:
+        (p["booking_rate"] as number) || undefined,
+      booking_rate_label:
+        (p["booking_rate_label"] as string) || "per day",
+      location: (p["location"] as string) || undefined,
+      handle: (p["handle"] as string) || undefined,
+      jobs_done: (p["jobs_done"] as number) || 0,
       rating: (p["rating"] as number) || undefined,
       total_reviews: (p["total_reviews"] as number) || undefined,
       full_name: mergedFullName,
@@ -207,9 +177,13 @@ export async function getProfessionalById(
           ? (pro["categories"] as string[])
           : [],
       bio: (pro["bio"] as string) || undefined,
-      hourly_rate: (pro["hourly_rate"] as number) || undefined,
-      travel_rate_per_km: (pro["travel_rate_per_km"] as number) || undefined,
-      service_radius_km: (pro["service_radius_km"] as number) || undefined,
+      booking_rate:
+        (pro["booking_rate"] as number) || undefined,
+      booking_rate_label:
+        (pro["booking_rate_label"] as string) || "per day",
+      location: (pro["location"] as string) || undefined,
+      handle: (pro["handle"] as string) || undefined,
+      jobs_done: (pro["jobs_done"] as number) || 0,
       rating: (pro["rating"] as number) || undefined,
       total_reviews: (pro["total_reviews"] as number) || undefined,
       full_name: (profile?.["full_name"] as string) || undefined,
@@ -217,43 +191,5 @@ export async function getProfessionalById(
     };
   }
 
-  const { data: authUsers } = await supabaseAdmin.auth.admin.listUsers();
-  const authUser = authUsers?.users?.find(
-    (user) =>
-      user.id === id && user.user_metadata?.account_type === "professional",
-  );
-
-  if (!authUser) return null;
-
-  const metadata = authUser.user_metadata as
-    | Record<string, unknown>
-    | undefined;
-  const { data: profile } = await supabaseAdmin
-    .from("profiles")
-    .select("id, full_name, avatar_url")
-    .eq("id", id)
-    .limit(1)
-    .maybeSingle();
-
-  return {
-    id,
-    user_id: id,
-    categories: Array.isArray(metadata?.service_categories)
-      ? (metadata?.service_categories as string[])
-      : [],
-    bio: (metadata?.bio as string) || undefined,
-    hourly_rate: undefined,
-    travel_rate_per_km: undefined,
-    service_radius_km: undefined,
-    rating: undefined,
-    total_reviews: undefined,
-    full_name:
-      (profile?.["full_name"] as string | undefined) ||
-      (metadata?.full_name as string | undefined) ||
-      undefined,
-    avatar_url:
-      (profile?.["avatar_url"] as string | undefined) ||
-      (metadata?.avatar_url as string | undefined) ||
-      undefined,
-  };
+  return null;
 }

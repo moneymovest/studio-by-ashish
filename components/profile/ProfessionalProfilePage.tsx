@@ -72,6 +72,9 @@ type BookingRow = {
   professional_id: string;
   client_id: string;
   status: "inquiry" | "confirmed" | "completed";
+  service_id: string | null;
+  requested_date: string | null;
+  notes: string | null;
   created_at: string | null;
 };
 
@@ -216,6 +219,11 @@ export default function ProfessionalProfilePage() {
     amount: "",
     label: "per day",
   });
+  const [bookingDraft, setBookingDraft] = useState({
+    serviceId: "",
+    requestedDate: "",
+    notes: "",
+  });
   const [profileDraft, setProfileDraft] = useState<ProfileDraft>({
     display_name: "",
     handle: "",
@@ -284,6 +292,20 @@ export default function ProfessionalProfilePage() {
   const isUploadingMedia = busy === "media";
   const isSavingService = busy === "service";
   const isSavingReview = busy === "review";
+  const hasCompletedBooking = Boolean(
+    authUser &&
+      bookings.some(
+        (booking) =>
+          booking.client_id === authUser.id &&
+          booking.status === "completed",
+      ),
+  );
+  const hasReviewed = Boolean(
+    authUser &&
+      reviews.some((review) => review.client_id === authUser.id),
+  );
+  const canLeaveReview =
+    !canEdit && hasCompletedBooking && !hasReviewed && Boolean(authUser);
 
   useEffect(() => {
     let mounted = true;
@@ -360,6 +382,7 @@ export default function ProfessionalProfilePage() {
 
       const [
         { data: professionalData, error: proError },
+        { data: professionalByUserData },
         { data: profileData },
         { data: serviceData },
         { data: mediaData },
@@ -370,6 +393,12 @@ export default function ProfessionalProfilePage() {
           .from("professionals")
           .select("*")
           .eq("id", targetUserId)
+          .limit(1)
+          .maybeSingle(),
+        client
+          .from("professionals")
+          .select("*")
+          .eq("user_id", targetUserId)
           .limit(1)
           .maybeSingle(),
         client
@@ -399,7 +428,9 @@ export default function ProfessionalProfilePage() {
         setError(proError.message);
       }
 
-      const professionalRow = professionalData as ProfessionalRow | null;
+      const professionalRow =
+        (professionalData as ProfessionalRow | null) ??
+        (professionalByUserData as ProfessionalRow | null);
       const professionalId = professionalRow?.id ?? targetUserId;
 
       const filteredServices = ((serviceData ?? []) as ServiceRow[]).filter(
@@ -599,51 +630,52 @@ export default function ProfessionalProfilePage() {
 
     try {
       const nextDraft = { ...profileDraft, ...patch };
-      const row = await ensureProfessionalRow();
-      const payload = {
-        ...(row?.id ? { id: row.id } : {}),
-        display_name:
-          nextDraft.display_name.trim() || authUser.email || "Professional",
-        handle: normalizeHandle(nextDraft.handle || "professional"),
-        location: nextDraft.location.trim() || null,
-        bio: nextDraft.bio.trim() || null,
-        avatar_url: nextDraft.avatar_url.trim() || null,
-        booking_rate: nextDraft.booking_rate
-          ? Number(nextDraft.booking_rate)
-          : null,
-        booking_rate_label: nextDraft.booking_rate_label.trim() || "per day",
-        roles: nextDraft.roles.length ? nextDraft.roles : ["Photographer"],
-        jobs_done: row?.jobs_done ?? profile?.jobs_done ?? 0,
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Your session expired. Please sign in again.");
+
+      const response = await fetch("/api/profiles", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fullName:
+            nextDraft.display_name.trim() || authUser.email || "Professional",
+          displayName:
+            nextDraft.display_name.trim() || authUser.email || "Professional",
+          handle: normalizeHandle(nextDraft.handle || "professional"),
+          location: nextDraft.location.trim() || null,
+          bio: nextDraft.bio.trim() || null,
+          avatarUrl: nextDraft.avatar_url.trim() || null,
+          bookingRate: nextDraft.booking_rate
+            ? Number(nextDraft.booking_rate)
+            : null,
+          bookingRateLabel: nextDraft.booking_rate_label.trim() || "per day",
+          roles: nextDraft.roles.length ? nextDraft.roles : ["Photographer"],
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        professional?: ProfessionalRow;
       };
-
-      const { data, error: saveError } = await supabase
-        .from("professionals")
-        .upsert(payload, { onConflict: "id" })
-        .select("*")
-        .maybeSingle();
-
-      if (saveError) {
-        throw saveError;
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to save profile.");
       }
 
-      const savedProfile = data as ProfessionalRow | null;
+      const savedProfile = payload.professional ?? null;
       if (savedProfile) {
-        await supabase.from("profiles").upsert(
-          {
-            id: authUser.id,
-            full_name: savedProfile.display_name || nextDraft.display_name,
-            avatar_url: savedProfile.avatar_url || nextDraft.avatar_url || null,
-          },
-          {
-            onConflict: "id",
-            defaultToNull: false,
-          },
-        );
-
         setProfile(savedProfile);
         setProfileDraft({
-          display_name: savedProfile.display_name || nextDraft.display_name,
-          handle: savedProfile.handle || nextDraft.handle,
+          display_name:
+            savedProfile.display_name ||
+            nextDraft.display_name ||
+            authUser.email ||
+            "Professional",
+          handle:
+            savedProfile.handle || normalizeHandle(nextDraft.handle || "professional"),
           location: savedProfile.location || nextDraft.location,
           bio: savedProfile.bio || nextDraft.bio,
           avatar_url: savedProfile.avatar_url || nextDraft.avatar_url,
@@ -957,14 +989,28 @@ export default function ProfessionalProfilePage() {
     setError(null);
 
     try {
-      const { error: reviewError } = await supabase.from("reviews").insert({
-        professional_id: profile.id,
-        client_id: authUser.id,
-        rating: reviewDraft.rating,
-        review_text: reviewDraft.review_text.trim(),
-      });
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Your session expired. Please sign in again.");
 
-      if (reviewError) throw reviewError;
+      const response = await fetch("/api/reviews", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          professionalId: profile.id,
+          rating: reviewDraft.rating,
+          reviewText: reviewDraft.review_text,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to save review.");
+      }
 
       setReviewDraft({ rating: 0, review_text: "" });
       setShowReviewForm(false);
@@ -987,15 +1033,32 @@ export default function ProfessionalProfilePage() {
     setError(null);
 
     try {
-      const { error: bookingError } = await supabase.from("bookings").insert({
-        professional_id: profile.id,
-        client_id: authUser.id,
-        status: "inquiry",
-      });
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Your session expired. Please sign in again.");
 
-      if (bookingError) throw bookingError;
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          professionalId: profile.id,
+          serviceId: bookingDraft.serviceId || undefined,
+          requestedDate: bookingDraft.requestedDate || undefined,
+          notes: bookingDraft.notes,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to create inquiry.");
+      }
 
       setShowBookingForm(false);
+      setBookingDraft({ serviceId: "", requestedDate: "", notes: "" });
       setRefreshTick((value) => value + 1);
     } catch (bookingError) {
       setError(
@@ -1018,11 +1081,28 @@ export default function ProfessionalProfilePage() {
     setError(null);
 
     try {
-      const { error: statusError } = await supabase
-        .from("bookings")
-        .update({ status })
-        .eq("id", bookingId);
-      if (statusError) throw statusError;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Your session expired. Please sign in again.");
+
+      if (status !== "confirmed" && status !== "completed") {
+        throw new Error("Invalid booking status.");
+      }
+
+      const response = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ bookingId, status }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to update booking.");
+      }
       setRefreshTick((value) => value + 1);
     } catch (bookingError) {
       setError(
@@ -1249,7 +1329,7 @@ export default function ProfessionalProfilePage() {
                       onClick={() => setActiveTab("reviews")}
                       className="inline-flex min-h-11 items-center rounded-full border border-[rgba(255,255,255,0.07)] bg-[#111118] px-5 text-sm text-white"
                     >
-                      Message
+                      View reviews
                     </button>
                   </>
                 )}
@@ -1337,6 +1417,7 @@ export default function ProfessionalProfilePage() {
             {activeTab === "reviews" ? (
               <ReviewsTab
                 canEdit={canEdit}
+                canLeaveReview={canLeaveReview}
                 authUser={authUser}
                 reviews={reviews}
                 clientProfiles={clientProfiles}
@@ -1407,7 +1488,7 @@ export default function ProfessionalProfilePage() {
             />
 
             <RatingsSidebar
-              canEdit={canEdit}
+              canLeaveReview={canLeaveReview}
               average={ratingAverage}
               reviews={reviews}
               clientProfiles={clientProfiles}
@@ -1536,6 +1617,63 @@ export default function ProfessionalProfilePage() {
               Send a booking inquiry to this professional. The booking will
               appear in the owner&apos;s pipeline as an inquiry.
             </p>
+            <label className="block space-y-2">
+              <span className="text-xs uppercase tracking-[0.24em] text-white/45">
+                Service
+              </span>
+              <select
+                value={bookingDraft.serviceId}
+                onChange={(event) =>
+                  setBookingDraft((current) => ({
+                    ...current,
+                    serviceId: event.target.value,
+                  }))
+                }
+                className={fieldClass()}
+              >
+                <option value="">Any available service</option>
+                {services.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name} — {formatMoney(service.price)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-2">
+              <span className="text-xs uppercase tracking-[0.24em] text-white/45">
+                Requested date
+              </span>
+              <input
+                type="date"
+                value={bookingDraft.requestedDate}
+                min={new Date().toISOString().slice(0, 10)}
+                onChange={(event) =>
+                  setBookingDraft((current) => ({
+                    ...current,
+                    requestedDate: event.target.value,
+                  }))
+                }
+                className={fieldClass()}
+              />
+            </label>
+            <label className="block space-y-2">
+              <span className="text-xs uppercase tracking-[0.24em] text-white/45">
+                Project notes
+              </span>
+              <textarea
+                value={bookingDraft.notes}
+                onChange={(event) =>
+                  setBookingDraft((current) => ({
+                    ...current,
+                    notes: event.target.value,
+                  }))
+                }
+                rows={4}
+                maxLength={2000}
+                placeholder="Share location, timing, deliverables, or budget..."
+                className={fieldClass() + " resize-none"}
+              />
+            </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -1964,6 +2102,7 @@ function ServicesTab({
 
 function ReviewsTab({
   canEdit,
+  canLeaveReview,
   authUser,
   reviews,
   clientProfiles,
@@ -1976,6 +2115,7 @@ function ReviewsTab({
   isSavingReview,
 }: {
   canEdit: boolean;
+  canLeaveReview: boolean;
   authUser: User | null;
   reviews: ReviewRow[];
   clientProfiles: Record<string, ClientProfile>;
@@ -1996,7 +2136,7 @@ function ReviewsTab({
           </div>
           <h2 className="mt-1 text-lg font-medium text-white">Reviews</h2>
         </div>
-        {!canEdit ? (
+        {canLeaveReview ? (
           <button
             type="button"
             onClick={onToggleForm}
@@ -2007,7 +2147,7 @@ function ReviewsTab({
         ) : null}
       </div>
 
-      {showReviewForm && !canEdit ? (
+      {showReviewForm && canLeaveReview ? (
         <div className="rounded-[12px] border border-[rgba(255,255,255,0.07)] bg-[#18181f] p-4 space-y-3">
           <div className="flex items-center gap-2">
             {Array.from({ length: 5 }, (_, index) => (
@@ -2206,6 +2346,16 @@ function BookingsTab({
                           {booking.status}
                         </span>
                       </div>
+                      {booking.requested_date ? (
+                        <div className="mt-3 text-xs text-white/50">
+                          Requested: {formatDate(booking.requested_date)}
+                        </div>
+                      ) : null}
+                      {booking.notes ? (
+                        <p className="mt-2 text-xs leading-5 text-white/60">
+                          {booking.notes}
+                        </p>
+                      ) : null}
                       {nextStatus ? (
                         <button
                           type="button"
@@ -2311,7 +2461,7 @@ function ServicesSidebar(props: React.ComponentProps<typeof ServicesTab>) {
 }
 
 function RatingsSidebar({
-  canEdit,
+  canLeaveReview,
   average,
   reviews,
   clientProfiles,
@@ -2322,7 +2472,7 @@ function RatingsSidebar({
   onChangeReviewDraft,
   onSaveReview,
 }: {
-  canEdit: boolean;
+  canLeaveReview: boolean;
   average: number;
   reviews: ReviewRow[];
   clientProfiles: Record<string, ClientProfile>;
@@ -2385,7 +2535,7 @@ function RatingsSidebar({
         </div>
       )}
 
-      {!canEdit ? (
+      {canLeaveReview ? (
         <button
           type="button"
           onClick={onToggleForm}
@@ -2395,7 +2545,7 @@ function RatingsSidebar({
         </button>
       ) : null}
 
-      {showReviewForm && !canEdit ? (
+      {showReviewForm && canLeaveReview ? (
         <div className="rounded-[12px] border border-[rgba(255,255,255,0.07)] bg-[#18181f] p-4 space-y-3">
           <div className="flex items-center gap-2">
             {Array.from({ length: 5 }, (_, index) => (

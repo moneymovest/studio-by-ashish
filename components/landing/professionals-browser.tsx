@@ -84,14 +84,18 @@ export function ProfessionalsBrowser({
           user_id: userId,
           categories: roles,
           bio: (professional["bio"] as string) || existing?.bio,
-          hourly_rate:
-            (professional["hourly_rate"] as number) ?? existing?.hourly_rate,
-          travel_rate_per_km:
-            (professional["travel_rate_per_km"] as number) ??
-            existing?.travel_rate_per_km,
-          service_radius_km:
-            (professional["service_radius_km"] as number) ??
-            existing?.service_radius_km,
+          booking_rate:
+            (professional["booking_rate"] as number) ??
+            existing?.booking_rate,
+          booking_rate_label:
+            (professional["booking_rate_label"] as string) ||
+            existing?.booking_rate_label ||
+            "per day",
+          location:
+            (professional["location"] as string) || existing?.location,
+          handle: (professional["handle"] as string) || existing?.handle,
+          jobs_done:
+            (professional["jobs_done"] as number) ?? existing?.jobs_done,
           rating: (professional["rating"] as number) ?? existing?.rating,
           total_reviews:
             (professional["total_reviews"] as number) ??
@@ -300,17 +304,12 @@ export function ProfessionalsBrowser({
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-white/56">
-            {professional.service_radius_km != null && (
-              <span>{`${professional.service_radius_km} km radius`}</span>
-            )}
-
-            {professional.service_radius_km != null &&
-              professional.hourly_rate != null && (
-                <span className="h-1 w-1 rounded-full bg-white/30" />
-              )}
-
-            {professional.hourly_rate != null && (
-              <span>{`From $${professional.hourly_rate}`}</span>
+            {professional.location && <span>{professional.location}</span>}
+            {professional.location && professional.booking_rate != null ? (
+              <span className="h-1 w-1 rounded-full bg-white/30" />
+            ) : null}
+            {professional.booking_rate != null && (
+              <span>{`From ₹${professional.booking_rate}/${professional.booking_rate_label ?? "per day"}`}</span>
             )}
           </div>
 
